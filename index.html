@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>แบบจำลองหัวฉีดสารเคมี 3D</title>
+<meta name="claude:search" content="Interactive 3D simulator of a retractable chemical injection lance driven by a stepper motor, gear and rack through a flanged wall nozzle. Move the lance in and out by button, drag or automatic cycle. Adjust stroke, pressure, orifice, spray pattern, liquid and gas flow, and watch droplets and the impact pattern. CAD-coloured parts, Thai interface. Also: spray nozzle simulation, injection quill.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15131c);--ink:light-dark(#1d1930,#f0edf7);--mut:light-dark(#5c5770,#aca6c0);--line:light-dark(#d9d5e3,#37324a);--panel:light-dark(#f4f1f8,#1e1b29);--act:light-dark(#b8450c,#ff8a4c);--on:light-dark(#ffffff,#1d1208);--warn:light-dark(#a01c1c,#ff9d93)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans Thai","Noto Sans Thai",Tahoma,sans-serif;overflow-x:clip}
+button,select{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:6px 12px;cursor:pointer}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+main{display:grid;grid-template-columns:minmax(0,1fr) 350px;height:100%}
+#stage{position:relative;overflow:hidden}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#gl:active{cursor:grabbing}
+#tags{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#tags text{font-size:14px;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+#tags line{stroke:var(--mut)}#tags circle{fill:var(--ink)}
+.top{position:absolute;left:16px;right:16px;top:12px;pointer-events:none}
+h1{font-size:clamp(21px,2.4vw,30px);line-height:1.25;margin:0 0 8px;font-weight:600}
+.views{display:flex;flex-wrap:wrap;gap:6px;pointer-events:auto}
+#state{margin:8px 0 0;font-size:15px;font-weight:500}
+h1,#state,.key{background:var(--bg);border-radius:6px}h1,#state{width:fit-content;padding:0 8px;margin-left:-8px}.key{padding:6px 10px}
+#state.w{color:var(--warn)}
+.hit{position:absolute;left:16px;bottom:12px;background:var(--panel);border-radius:6px;padding:8px 10px;font-size:13px;width:172px}
+.hit canvas{width:100%;display:block;background:var(--bg);margin-top:4px}
+.key{position:absolute;right:16px;bottom:12px;width:170px;font-size:13px;text-align:right}
+#bar{height:8px;border-radius:4px;margin:3px 0}.key div:last-child{display:flex;justify-content:space-between}
+aside{background:var(--panel);overflow-y:auto;padding:14px 18px 24px}
+.run{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tip{grid-column:1/-1;margin:0;font-size:13px;color:var(--mut)}.jog{user-select:none;-webkit-user-select:none;touch-action:none;font-weight:600}#go{grid-column:1/-1}#auto{grid-column:1/-1;background:var(--act);color:var(--on);border-color:var(--act);font-weight:600}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:16px 0 4px}
+dt{font-size:13px;color:var(--mut)}dd{margin:0;font-size:20px;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums}
+dd small{font-size:13px;font-weight:400}
+h2{font-size:17px;margin:22px 0 6px;padding-top:14px;border-top:1px solid var(--line)}
+.f{display:grid;grid-template-columns:1fr auto;font-size:15px;margin:4px 0}
+.f output{font-weight:600;font-variant-numeric:tabular-nums}
+.f input{grid-column:1/-1;width:100%;height:34px;margin:0;accent-color:var(--act)}
+.f select{grid-column:1/-1;width:100%;margin:4px 0 8px}
+.c{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}.c input{width:20px;height:20px;accent-color:var(--act)}
+details{margin-top:18px;font-size:14px;color:var(--mut)}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--ink);font-size:15px}details p{margin:0 0 8px}
+@media(max-width:640px){main{display:block;height:auto}#stage{height:74vh;height:74svh;min-height:480px;position:sticky;top:0}aside{position:relative}#stage{position:relative}.hit{width:132px}.key{width:130px}}
+@media(min-width:641px) and (max-width:860px){main{grid-template-columns:minmax(0,1fr) 290px}.hit{width:140px}.key{width:130px}}
+</style></head><body>
+<main><section id="stage">
+<canvas id="gl" tabindex="0" aria-label="แบบจำลองสามมิติ ลากเพื่อหมุน ใช้ปุ่มลูกศรหมุน และ + − เพื่อซูม"></canvas><svg id="tags" aria-hidden="true"></svg>
+<div class="top"><h1>แบบจำลองหัวฉีดสารเคมี</h1><div class="views" id="views"></div><p id="state" role="status">กำลังโหลดโมเดล 3D…</p></div>
+<div class="hit">รอยตกกระทบผนังตรงข้าม<canvas id="heat" width="160" height="160"></canvas><span id="span"></span></div>
+<div class="key"><span id="kt"></span><div id="bar"></div><div><span id="k0"></span><span id="k1"></span></div></div>
+</section>
+<aside><div class="run"><button id="auto"></button><button id="in" class="jog">◀ เดินเข้า</button><button id="outb" class="jog">เดินออก ▶</button><p class="tip">กดค้างเพื่อเดินก้าน หรือลากก้านในภาพ 3D ได้โดยตรง</p><button id="go"></button><button id="pause" aria-pressed="false">หยุดภาพ</button><button id="reset">คืนค่าเริ่มต้น</button></div>
+<dl id="out"></dl><div id="form"></div>
+<details><summary>วิธีคำนวณและข้อจำกัด</summary>
+<p>อัตราไหล Q = C<sub>d</sub>·A·√(2ΔP/ρ) โดยใช้ C<sub>d</sub> 0.45–0.80 ตามแบบหัวฉีด ขนาดละออง (SMD) ประมาณด้วยสมการ Lefebvre และกระจายขนาดแบบ Rosin–Rammler ส่วนลำตรงใช้ 1.9 เท่าของรูฉีด</p>
+<p>แต่ละละอองคำนวณแรงต้าน แรงโน้มถ่วง และการพัดของก๊าซ ยังไม่คิดการระเหย ปฏิกิริยาเคมี ละอองชนกัน หรืออากาศที่ถูกดูดตามลำฉีด จึงเหมาะกับดูแนวโน้ม ควรเทียบกับข้อมูลผู้ผลิตหัวฉีดก่อนใช้ออกแบบจริง</p>
+<p>ค่า “ถึงผนังตรงข้าม” นับเฉพาะพื้นที่ผนังที่แสดง และต้องรอสักครู่ให้ค่านิ่งหลังปรับพารามิเตอร์</p>
+<p>มิติชิ้นส่วนประมาณจากภาพ CAD สมบัติของสารเป็นค่าโดยประมาณที่ 20 °C ขนาดละอองในภาพขยายให้มองเห็นได้</p></details>
+</aside></main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),T3=window.THREE,PI=Math.PI;
+const CHEM={water:['น้ำ',998,1,73],urea:['ยูเรีย 32.5%',1090,1.4,75],nh3:['แอมโมเนียน้ำ 19%',925,1.1,62],naoh:['โซดาไฟ 20%',1219,4.5,85],hypo:['โซเดียมไฮโปคลอไรต์ 10%',1160,1.9,75],custom:['กำหนดเอง']};
+const NOZ={full:['กรวยเต็ม (Full cone)',.7],hollow:['กรวยกลวง (Hollow cone)',.45],fan:['พัดแบน (Flat fan)',.8],jet:['ลำตรง (Solid jet)',.8]};
+const names=o=>Object.entries(o).map(([k,v])=>[k,v[0]]);
+const FORM=[
+['ก้านฉีดและชุดขับ',['s','ระยะยื่นของก้าน',0,200,1,'mm',150],['s1','รอบอัตโนมัติ: ถอยถึง',0,200,1,'mm',0],['s2','รอบอัตโนมัติ: ยื่นถึง',0,200,1,'mm',200],['dw','รอบอัตโนมัติ: หยุดค้างที่ปลายทาง',0,10,.5,'วินาที',1],['fv','ความเร็วเดินก้าน',5,100,1,'mm/s',40],['z','จำนวนฟันเฟือง',24,40,1,'ฟัน',32]],
+['หัวฉีด',['noz','รูปแบบการฉีด',names(NOZ),'full'],['p','แรงดันตกคร่อมหัวฉีด',.5,10,.1,'bar',3],['d','เส้นผ่านศูนย์กลางรูฉีด',.5,5,.1,'mm',1.5],['a','มุมกระจาย',15,120,1,'°',50],['tilt','มุมเอียงหัวฉีด (ลง / ขึ้น)',-45,45,1,'°',0]],
+['สารเคมี',['chem','ชนิดสาร',names(CHEM),'urea'],['rho','ความหนาแน่น',800,1800,1,'kg/m³',1090],['mu','ความหนืด',.5,50,.1,'mPa·s',1.4],['sig','แรงตึงผิว',20,90,1,'mN/m',75]],
+['ท่อและก๊าซภายใน',['W','ระยะถึงผนังตรงข้าม',400,2000,10,'mm',800],['T','ความหนาผนัง',20,120,1,'mm',60],['ug','ความเร็วก๊าซ (ไหลขึ้น)',0,20,.5,'m/s',4],['tg','อุณหภูมิก๊าซ',20,200,5,'°C',120]],
+['การแสดงผล',['slow','ความเร็วภาพ (ละออง)',[['200','ช้า 1/200'],['50','ช้า 1/50'],['10','ช้า 1/10'],['1','เวลาจริง']],'50'],['col','สีของละออง',[['v','ตามความเร็ว'],['d','ตามขนาด']],'v'],['n','ความหนาแน่นละอองในภาพ',300,5000,100,'จุด/วินาที',2500],['cut','ผ่าครึ่งดูภายใน',true],['tag','แสดงชื่อชิ้นส่วน',true]]];
+const DEF={};FORM.forEach(g=>g.slice(1).forEach(f=>DEF[f[0]]=f[f.length-1]));
+const P={...DEF},KEY='lance3d-v1';
+try{const o=JSON.parse(localStorage.getItem(KEY)||'{}');for(const g of FORM)for(const f of g.slice(1)){const v=o[f[0]];if(typeof v!==typeof DEF[f[0]])continue;if(Array.isArray(f[2])?f[2].some(x=>x[0]===v):typeof v==='boolean'||(v>=f[2]&&v<=f[3]))P[f[0]]=v}}catch(e){}
+$('form').innerHTML=FORM.map(g=>`<h2>${g[0]}</h2>`+g.slice(1).map(f=>{const[k,n]=f;
+ if(typeof DEF[k]==='boolean')return`<label class="c"><input type="checkbox" id="${k}">${n}</label>`;
+ if(Array.isArray(f[2]))return`<label class="f" for="${k}"><span>${n}</span><select id="${k}">${f[2].map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select></label>`;
+ return`<label class="f" for="${k}"><span>${n}</span><output id="o_${k}"></output><input type="range" id="${k}" min="${f[2]}" max="${f[3]}" step="${f[4]}"></label>`}).join('')).join('');
+const OUT=[['Q','อัตราไหล'],['v','ความเร็วออกหัวฉีด'],['smd','ขนาดละออง SMD'],['reach','ถึงผนังตรงข้าม'],['rev','เฟืองหมุนจากตำแหน่งถอยสุด'],['rpm','รอบมอเตอร์ขณะเดินก้าน'],['pos','ระยะยื่นขณะนี้'],['depth','ปลายหัวฉีดพ้นผิวผนังใน']];
+$('out').innerHTML=OUT.map(o=>`<div><dt>${o[1]}</dt><dd id="r_${o[0]}"></dd></div>`).join('');
+const put=(k,v,u)=>{$('r_'+k).innerHTML=`${v} <small>${u}</small>`};
+const fmt=(v,n)=>v.toLocaleString('th-TH-u-nu-latn',{minimumFractionDigits:n,maximumFractionDigits:n});
+
+/* ---------- ฟิสิกส์ (SI) ---------- */
+let H={};
+function hyd(){const dp=P.p*1e5,r=P.rho,d=P.d/1e3,cd=NOZ[P.noz][1],v=.95*Math.sqrt(2*dp/r),Q=cd*PI*d*d/4*Math.sqrt(2*dp/r);
+ const K=P.tg+273.15,rg=353/K,mg=1.716e-5*Math.pow(K/273.15,1.5)*(273.15+111)/(K+111);
+ const smd=P.noz==='jet'?1.9*d:2.25*Math.pow(P.sig/1e3*P.mu/1e3*Q*r,.25)*Math.pow(dp,-.5)*Math.pow(rg,-.25);
+ H={v,Q,rg,mg,smd:Math.min(smd,1.9*d)}}
+
+/* ---------- สถานะ ---------- */
+const R0=12.5,M=1.5,NL=22,XH=250,RACK=295,XR=215;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let on=true,auto=!calm,dir=1,hold=0,jog=0,pos=P.s,pause=calm,hits=0,done=0,spot=[],spraying=false;
+const tip=()=>{const a=P.tilt*PI/180;return[-pos+NL-NL*Math.cos(a),NL*Math.sin(a)]};
+const clear=()=>{hits=done=0;spot=[];bins.fill(0);heatDirty=true};
+const N=12000,B=48,bins=new Float32Array(B*B);let heatDirty=true;
+const ext=()=>Math.max(400,P.W*.65);
+
+if(!T3){$('state').textContent='โหลดไลบรารี 3D ไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วเปิดหน้าใหม่';$('state').className='w'}
+else boot();
+function boot(){
+let ren;try{ren=new T3.WebGLRenderer({canvas:$('gl'),antialias:true,alpha:true})}catch(e){$('state').textContent='เบราว์เซอร์นี้เปิดใช้ WebGL ไม่ได้ จึงแสดงโมเดล 3D ไม่ได้';$('state').className='w';return}
+ren.setPixelRatio(Math.min(devicePixelRatio,2));
+const sc=new T3.Scene(),cam=new T3.PerspectiveCamera(32,1,5,20000);
+sc.add(new T3.HemisphereLight(0xffffff,0x9a90a8,2.1));
+const sun=new T3.DirectionalLight(0xffffff,2.2);sun.position.set(500,900,700);sc.add(sun);
+const mat=(c,m=.1,r=.55,o={})=>new T3.MeshStandardMaterial({color:c,metalness:m,roughness:r,side:T3.DoubleSide,...o});
+const C={wall:mat(0xa8685c,0,.9),pipe:mat(0x51469a),fl:mat(0xc274ae),hous:mat(0xe0651c),rack:mat(0x35d69a),brk:mat(0xe8d840),mot:mat(0x7d3a34),gear:mat(0x473d8f),st:mat(0xc9c6bf,.45,.35),dark:mat(0x25222e),br:mat(0xc99a3c,.5,.35),gas:mat(0x8d8a86)};
+const ln=new T3.LineBasicMaterial({color:0x1a1626}),lnS=new T3.LineBasicMaterial({color:0x1a1626,transparent:true,opacity:.45});
+const add=(g,geo,m,e=25)=>{const o=new T3.Mesh(geo,m);g.add(o);if(e)o.add(new T3.LineSegments(new T3.EdgesGeometry(geo,e),ln));return o};
+/* ชิ้นงานกลึงรอบแกน X: pts=[รัศมี, x] รูปปิด */
+function turn(g,pts,m,half){const a=half?PI/2:0,l=half?PI:PI*2;
+ pts.forEach((p,i)=>{const q=pts[(i+1)%pts.length];const L=new T3.LatheGeometry([new T3.Vector2(...p),new T3.Vector2(...q)],56,a,l);L.rotateZ(-PI/2);g.add(new T3.Mesh(L,m));
+  if(p[0]>0){const v=[];for(let k=0;k<=56;k++){const t=a+l*k/56;v.push(new T3.Vector3(p[1],-p[0]*Math.sin(t),p[0]*Math.cos(t)))}g.add(new T3.Line(new T3.BufferGeometry().setFromPoints(v),ln))}});
+ if(half)for(const s of[1,-1]){const S=new T3.Shape(pts.map(p=>new T3.Vector2(p[1],s*p[0])));add(g,new T3.ShapeGeometry(S),m,1)}}
+const exZ=(pts,z0,t,holes=[])=>{const S=new T3.Shape(pts.map(p=>new T3.Vector2(...p)));holes.forEach(([x,y,r])=>{const h=new T3.Path();h.absarc(x,y,r,0,PI*2,true);S.holes.push(h)});const e=new T3.ExtrudeGeometry(S,{depth:t,bevelEnabled:false,curveSegments:24});e.translate(0,0,z0);return e};
+const exX=(S,x0,t)=>{const e=new T3.ExtrudeGeometry(S,{depth:t,bevelEnabled:false,curveSegments:40});e.rotateY(PI/2);e.translate(x0,0,0);return e};/* shape x→−z */
+const box=(a,b,c,x,y,z)=>{const g=new T3.BoxGeometry(a,b,c);g.translate(x,y,z);return g};
+const cylX=(r,l,x,y,z,n=32)=>{const g=new T3.CylinderGeometry(r,r,l,n);g.rotateZ(PI/2);g.translate(x,y,z);return g};
+const fixed=new T3.Group(),move=new T3.Group(),gear=new T3.Group(),head=new T3.Group();sc.add(fixed,move,gear);move.add(head);
+let heatTex=new T3.CanvasTexture($('heat')),far,Xg=0,Yg=0,Rg=0;heatTex.colorSpace=T3.SRGBColorSpace;
+const wipe=g=>{g.traverse(o=>o.geometry&&o.geometry.dispose());g.clear()};
+function build(){wipe(fixed);wipe(gear);const c=P.cut,E=ext(),T=P.T;
+ /* ผนัง */
+ const S=new T3.Shape();
+ if(c){S.moveTo(0,-E);S.lineTo(0,-30);S.absarc(0,0,30,-PI/2,PI/2,false);S.lineTo(0,E);S.lineTo(E,E);S.lineTo(E,-E)}
+ else{S.moveTo(-E,-E);S.lineTo(E,-E);S.lineTo(E,E);S.lineTo(-E,E);const h=new T3.Path();h.absarc(0,0,30,0,PI*2,true);S.holes.push(h)}
+ add(fixed,exX(S,-T,T),C.wall);
+ const fw=exX(new T3.Shape([[-E,-E],[E,-E],[E,E],[-E,E]].map(p=>new T3.Vector2(...p))),-T-P.W-25,24);add(fixed,fw,C.wall);
+ const pg=new T3.PlaneGeometry(2*E,2*E);pg.rotateY(PI/2);far=new T3.Mesh(pg,new T3.MeshBasicMaterial({map:heatTex,transparent:true,opacity:.9,side:T3.DoubleSide,depthWrite:false}));far.position.x=-T-P.W;fixed.add(far);
+ /* ท่อ หน้าแปลน เรือนนำ */
+ turn(fixed,[[22,-T],[30,-T],[30,130],[75,130],[75,145],[22,145]],C.pipe,c);
+ turn(fixed,[[22,145],[62,145],[62,147],[22,147]],C.gas,c);
+ turn(fixed,[[14.4,147],[75,147],[75,162],[14.4,162]],C.fl,c);
+ turn(fixed,[[30,162],[35,162],[30,167]],C.st,c);
+ turn(fixed,[[14.4,162],[30,162],[30,XH],[14.4,XH]],C.hous,c);
+ for(let i=0;i<6;i++){const t=i*PI/3+PI/6,y=57*Math.sin(t),z=57*Math.cos(t);if(c&&z>1)continue;
+  add(fixed,cylX(9.5,7,166.5,y,z,6),C.st);add(fixed,cylX(11,2,163,y,z),C.st);add(fixed,cylX(9.5,8,125,y,z,6),C.st);add(fixed,cylX(5,60,147,y,z,16),C.st)}
+ /* เฟือง ขายึด มอเตอร์ */
+ Rg=M*P.z/2;Xg=XH+Rg+5;Yg=R0+Rg;
+ const pts=[];for(let i=0;i<P.z;i++)for(const[f,r]of[[-.36,-1.8],[-.15,1.4],[.15,1.4],[.36,-1.8]]){const t=(i+f)*2*PI/P.z;pts.push([(Rg+r)*Math.cos(t),(Rg+r)*Math.sin(t)])}
+ add(gear,exZ(pts,-6,12,[[0,0,2.6],...[0,1,2].map(i=>[Rg*.5*Math.cos(i*PI*2/3),Rg*.5*Math.sin(i*PI*2/3),2.2])]),C.gear);
+ const sh=new T3.CylinderGeometry(2.5,2.5,22,20);sh.rotateX(PI/2);sh.translate(0,0,-3);add(gear,sh,C.st);gear.position.set(Xg,Yg,0);
+ add(fixed,exZ([[205,28],[205,52],[Xg-24,Yg+22],[Xg+22,Yg+22],[Xg+22,Yg-18],[252,Yg-18],[252,28]],-12,3,[[Xg,Yg,11]]),C.brk);
+ add(fixed,box(40,5,26,225,30.5,1),C.brk);
+ for(const x of[215,235]){const b=new T3.CylinderGeometry(4,4,4,20);b.translate(x,35,5);add(fixed,b,C.dark)}
+ const q=19,k=21,oct=[[-q,-k],[q,-k],[k,-q],[k,q],[q,k],[-q,k],[-k,q],[-k,-q]].map(p=>[Xg+p[0],Yg+p[1]]);
+ add(fixed,exZ(oct,-21,9),C.mot);add(fixed,exZ(oct.map(p=>[Xg+(p[0]-Xg)*.94,Yg+(p[1]-Yg)*.94]),-43,22),C.dark);add(fixed,exZ(oct,-52,9),C.mot);
+ add(fixed,box(16,9,8,Xg,Yg+24,-46),C.gas);
+}
+{/* ชุดเคลื่อนที่: x=0 คือปลายหัวฉีดเมื่อยื่น 0 */
+ const a=Math.acos(10.7/14),S=new T3.Shape();for(let i=0;i<=40;i++){const t=PI/2+a+(2*PI-2*a)*i/40,x=14*Math.cos(t),y=14*Math.sin(t);i?S.lineTo(x,y):S.moveTo(x,y)}
+ add(move,exX(S,XR,RACK),C.rack,30);
+ const p=PI*M,n=Math.floor((RACK-14)/p),tp=[[XR,10]];for(let i=0;i<n;i++){const x=XR+4+(i+.5)*p;tp.push([x-.36*p,10.7],[x-.13*p,14],[x+.13*p,14],[x+.36*p,10.7])}tp.push([XR+RACK,10.7],[XR+RACK,10]);
+ add(move,exZ(tp,-8.5,17),C.rack,30);
+ const X=XR+RACK;turn(move,[[8,X],[19,X],[19,X+20],[8,X+20]],C.st,false);
+ for(let i=0;i<8;i++){const t=i*PI/4,g=box(16,4.5,9,X+10,18.5,0);g.rotateX(t);add(move,g,C.st)}
+ turn(move,[[5.5,NL],[8,NL],[8,X+230],[5.5,X+230]],C.st,false);
+ turn(head,[[0,6],[8.6,6],[8.6,-8],[4,-NL],[0,-NL]],C.br,false);const o=add(head,cylX(1.6,1,-NL,0,0,20),C.dark,0);o.name='o';head.position.x=NL}
+/* ละออง */
+const px=new Float32Array(N*3),vx=new Float32Array(N*3),D=new Float32Array(N),col=new Float32Array(N*3),siz=new Float32Array(N),live=new Uint8Array(N);let cur=0,acc=0,count=0;
+const pg=new T3.BufferGeometry();pg.setAttribute('position',new T3.BufferAttribute(px,3));pg.setAttribute('c',new T3.BufferAttribute(col,3));pg.setAttribute('s',new T3.BufferAttribute(siz,1));
+const pm=new T3.ShaderMaterial({uniforms:{h:{value:800}},transparent:true,depthWrite:false,vertexShader:'attribute vec3 c;attribute float s;uniform float h;varying vec3 k;void main(){k=c;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=s<=0.?0.:clamp(s*h/-m.z,1.6,26.);}',fragmentShader:'varying vec3 k;void main(){float r=length(gl_PointCoord-.5);if(r>.5)discard;gl_FragColor=vec4(k,.82*smoothstep(.5,.35,r));}'});
+const pts=new T3.Points(pg,pm);pts.frustumCulled=false;sc.add(pts);
+/* เส้นกระแสก๊าซ */
+const F=70,fp=new Float32Array(F*6),fs=Array.from({length:F},()=>[Math.random(),Math.random()*2-1,Math.random()]),fg=new T3.BufferGeometry();fg.setAttribute('position',new T3.BufferAttribute(fp,3));const flow=new T3.LineSegments(fg,lnS);flow.frustumCulled=false;sc.add(flow);
+
+let dark=false,ramp=[];const css=(e,p)=>getComputedStyle(e)[p];
+function theme(){const r=document.documentElement.dataset.theme;dark=r?r==='dark':matchMedia('(prefers-color-scheme:dark)').matches;
+ ramp=(dark?[[90,120,255],[70,215,255],[255,255,255]]:[[120,170,235],[20,110,220],[25,15,110]]).map(c=>c.map(v=>v/255));
+ ln.color.set(dark?0x08070c:0x1a1626);lnS.color.set(dark?0xc9c0e6:0x5c5770);$('bar').style.background=`linear-gradient(90deg,${ramp.map(c=>`rgb(${c.map(v=>Math.round(v*255))})`).join()})`;heatDirty=true}
+const mix=t=>{t=Math.max(0,Math.min(1,t))*2;const i=t<1?0:1,f=t-i;return[0,1,2].map(k=>ramp[i][k]*(1-f)+ramp[i+1][k]*f)};
+const gss=()=>Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(2*PI*Math.random());
+function spawn(age){if(Math.random()<Math.pow(count/N,4))return;while(live[cur])cur=(cur+1)%N;const i=cur;cur=(cur+1)%N;const[tx,ty]=tip(),a=P.tilt*PI/180,h=P.a*PI/360;let t,f=Math.random()*2*PI,y,z;
+ if(P.noz==='full'){t=h*Math.sqrt(Math.random());y=Math.tan(t)*Math.cos(f);z=Math.tan(t)*Math.sin(f)}
+ else if(P.noz==='hollow'){t=Math.min(1.3,h*(1+.05*gss()));y=Math.tan(t)*Math.cos(f);z=Math.tan(t)*Math.sin(f)}
+ else if(P.noz==='fan'){z=Math.tan(h*(Math.random()*2-1));y=.035*gss()}
+ else{y=.012*gss();z=.012*gss()}
+ const L=H.v/Math.hypot(1,y,z),ux=-L,uy=y*L,uz=z*L,c=Math.cos(a),s=Math.sin(a);
+ vx[3*i]=ux*c+uy*s;vx[3*i+1]=-ux*s+uy*c;vx[3*i+2]=uz;
+ for(let k=0;k<3;k++)px[3*i+k]=[tx,ty,0][k]+vx[3*i+k]*1e3*age;
+ D[i]=P.noz==='jet'?H.smd*(1+.1*gss()):H.smd*1.354*Math.pow(-Math.log(1-Math.random()*.998),1/3);
+ D[i]=Math.max(8e-6,D[i]);live[i]=1;count++;siz[i]=Math.max(1.6,Math.min(9,D[i]*1e6*.016))}
+function end(i){live[i]=0;siz[i]=0;count--;done++}
+function step(dt){const E=ext(),xw=-P.T-P.W;
+ for(let i=0;i<N;i++)if(live[i]){const j=3*i,ox=px[j],a=vx[j],b=vx[j+1]-P.ug,c=vx[j+2],re=H.rg*Math.hypot(a,b,c)*D[i]/H.mg,k=18*H.mg/(P.rho*D[i]*D[i])*(1+.15*Math.pow(re,.687)),q=1/(1+dt*k);
+  vx[j]=a*q;vx[j+1]=P.ug+(b-9.81*dt)*q;vx[j+2]=c*q;
+  px[j]+=vx[j]*dt*1e3;px[j+1]+=vx[j+1]*dt*1e3;px[j+2]+=vx[j+2]*dt*1e3;
+  if(px[j]<=xw){const f=(xw-ox)/(px[j]-ox||1),y=px[j+1]-vx[j+1]*dt*1e3*(1-f),z=px[j+2]-vx[j+2]*dt*1e3*(1-f);end(i);
+   if(Math.abs(y)<E&&Math.abs(z)<E){hits++;spot.push([y,z]);if(spot.length>1500)spot.shift();bins[Math.floor((E-y)/2/E*B)*B+Math.floor((E-z)/2/E*B)]++;heatDirty=true}}
+  else if(Math.abs(px[j+1])>E||Math.abs(px[j+2])>E||(px[j]>-P.T&&px[j]>tip()[0]+1))end(i)}}
+function paint(){const s=P.col==='v',mx=s?H.v:H.smd*2;for(let i=0;i<N;i++)if(live[i]){const j=3*i,c=mix(s?Math.hypot(vx[j],vx[j+1],vx[j+2])/mx:D[i]/mx);col[j]=c[0];col[j+1]=c[1];col[j+2]=c[2]}
+ for(const k of['position','c','s'])pg.attributes[k].needsUpdate=true}
+function heat(){const x=$('heat').getContext('2d'),w=160,q=w/B;x.clearRect(0,0,w,w);let m=0;for(const b of bins)m=Math.max(m,b);
+ if(m)for(let i=0;i<B*B;i++)if(bins[i]){const c=mix(.15+.85*bins[i]/m);x.fillStyle=`rgba(${c.map(v=>Math.round(v*255))},${.25+.75*Math.sqrt(bins[i]/m)})`;x.fillRect((i%B)*q,Math.floor(i/B)*q,q+.4,q+.4)}
+ x.strokeStyle=dark?'#aca6c0':'#5c5770';x.beginPath();x.moveTo(w/2,w/2-5);x.lineTo(w/2,w/2+5);x.moveTo(w/2-5,w/2);x.lineTo(w/2+5,w/2);x.stroke();heatTex.needsUpdate=true;heatDirty=false;
+ let t='ยังไม่มีละอองถึงผนัง';if(spot.length>30){const cy=spot.reduce((a,p)=>a+p[0],0)/spot.length,cz=spot.reduce((a,p)=>a+p[1],0)/spot.length,r=spot.map(p=>Math.hypot(p[0]-cy,p[1]-cz)).sort((a,b)=>a-b);t=`Ø ${fmt(2*r[Math.floor(r.length*.9)],0)} mm (90%) เบี่ยง${cy<0?'ลง':'ขึ้น'} ${fmt(Math.abs(cy),0)} mm`}$('span').textContent=t}
+
+/* ---------- กล้อง ---------- */
+const V={th:0,ph:0,r:0,t:new T3.Vector3()};let goal=null,view='all';
+const VIEWS={all:['ภาพรวม',()=>[.42,.27,()=>(P.W+P.T+720)*1.0,[(560-P.T-P.W)/2,0,0]]],cad:['มุมแบบ CAD',()=>[.83,.5,()=>620,[270,10,0]]],gear:['ชุดเฟือง',()=>[.35,.35,()=>230,[Xg,20,0]]],noz:['ปลายหัวฉีด',()=>[-.35,.2,()=>300,[tip()[0]-60,0,0]]],wall:['รอยบนผนัง',()=>[.95,.12,()=>ext()*2.3,[-P.T-P.W,0,0]]]};
+$('views').innerHTML=Object.entries(VIEWS).map(([k,v])=>`<button data-v="${k}">${v[0]}</button>`).join('');
+function look(k,now){view=k;const[a,b,w,t]=VIEWS[k][1](),h=Math.tan(16*PI/180),asp=cam.aspect,wd=w();goal={th:a,ph:b,r:Math.max(wd/2/h/asp,wd*.5/2/h)*1.08,t:new T3.Vector3(...t)};if(now||calm){Object.assign(V,goal);V.t=goal.t.clone();goal=null}mark()}
+const mark=()=>document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===view));
+$('views').onclick=e=>{const b=e.target.closest('button');if(b)look(b.dataset.v)};
+const free=()=>{goal=null;if(view){view='';mark()}},cl=()=>{V.ph=Math.max(-1.4,Math.min(1.5,V.ph));V.r=Math.max(120,Math.min(9000,V.r))};
+const gl=$('gl'),pp=new Map();let pd=0,grab=null;const ray=new T3.Raycaster(),A=new T3.Vector3(),B2=new T3.Vector3();
+const onLance=e=>{const b=gl.getBoundingClientRect();ray.setFromCamera(new T3.Vector2((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2),cam);const h=ray.intersectObjects([move,fixed],true).filter(h=>h.object.isMesh)[0];if(!h)return null;for(let o=h.object;o;o=o.parent)if(o===move)return h.point;return null};
+gl.onpointerdown=e=>{gl.setPointerCapture(e.pointerId);pp.set(e.pointerId,[e.clientX,e.clientY]);pd=0;grab=null;if(pp.size===1&&!e.button&&!e.shiftKey){const q=onLance(e);if(q){A.copy(q).project(cam);B2.copy(q).setX(q.x+10).project(cam);const ux=(B2.x-A.x)*gl.clientWidth/20,uy=-(B2.y-A.y)*gl.clientHeight/20,l=ux*ux+uy*uy;if(l>.002){manual();grab={x:e.clientX,y:e.clientY,s:pos,ux:ux/l,uy:uy/l}}}}};
+gl.onpointerup=gl.onpointercancel=e=>{pp.delete(e.pointerId);pd=0;if(grab){grab=null;save()}};gl.oncontextmenu=e=>e.preventDefault();
+const pan=(dx,dy)=>{const k=V.r*.573/gl.clientHeight,r=new T3.Vector3().setFromMatrixColumn(cam.matrix,0),u=new T3.Vector3().setFromMatrixColumn(cam.matrix,1);V.t.addScaledVector(r,-dx*k).addScaledVector(u,dy*k)};
+gl.onpointermove=e=>{const o=pp.get(e.pointerId);if(!o){if(e.pointerType==='mouse')gl.style.cursor=onLance(e)?'ew-resize':'';return}if(grab&&pp.size===1){P.s=Math.round(Math.max(0,Math.min(200,grab.s-(e.clientX-grab.x)*grab.ux-(e.clientY-grab.y)*grab.uy)));show();return}const dx=e.clientX-o[0],dy=e.clientY-o[1];pp.set(e.pointerId,[e.clientX,e.clientY]);free();
+ if(pp.size===2){const[a,b]=[...pp.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd)V.r*=pd/d;pd=d;pan(dx/2,dy/2)}else if(e.buttons&2||e.shiftKey)pan(dx,dy);else{V.th-=dx*.006;V.ph+=dy*.006}cl()};
+gl.addEventListener('wheel',e=>{e.preventDefault();free();V.r*=Math.exp(Math.max(-100,Math.min(100,e.deltaY))*.0012);cl()},{passive:false});
+gl.onkeydown=e=>{const k={ArrowLeft:[-.1,0,1],ArrowRight:[.1,0,1],ArrowUp:[0,.1,1],ArrowDown:[0,-.1,1],'+':[0,0,.9],'=':[0,0,.9],'-':[0,0,1.1]}[e.key];if(!k)return;e.preventDefault();free();V.th+=k[0];V.ph+=k[1];V.r*=k[2];cl()};
+
+/* ---------- ป้ายชื่อ ---------- */
+const TAG=[['ผนัง',()=>[-P.T/2,-150,0],1],['ท่อเชื่อมผนัง',()=>[70,-30,0],1],['หน้าแปลน',()=>[155,-75,0],1],['เรือนนำก้าน',()=>[215,-30,0],1],['แร็ค',()=>[(Xg+XR+RACK-pos)/2+15,-14,0],1],['ก้านฉีด / ทางเข้าสาร',()=>[XR+RACK-pos+150,-8,0],1],['เฟืองขับ',()=>[Xg,Yg+Rg*.6,6],-1],['สเต็ปมอเตอร์',()=>[Xg,Yg+21,-48],-1],['หัวฉีด',()=>[tip()[0]+6,tip()[1]+6,0],-1],['ผนังตรงข้าม',()=>[-P.T-P.W,-100,0],1]],tv=new T3.Vector3();
+function tags(){const w=gl.clientWidth,h=gl.clientHeight;if(!P.tag||w<430){$('tags').innerHTML='';return}
+ const L=[];for(const[n,f,s]of TAG){if(!P.cut&&V.th>0&&(n==='หัวฉีด'||n==='ผนังตรงข้าม'))continue;tv.set(...f()).project(cam);if(tv.z>1)continue;const x=(tv.x+1)*w/2,y=(1-tv.y)*h/2;if(x<20||x>w-20||y<150||y>h-60)continue;L.push({n,x,y,s,w:n.length*7.2+8})}
+ const put=[];for(const s of[1,-1])for(const l of L.filter(l=>l.s===s).sort((a,b)=>a.x-b.x)){l.lx=Math.max(l.w/2+4,Math.min(w-l.w/2-4,l.x+s*14));l.ly=l.y+s*44;for(let g=0;g<9&&put.some(q=>Math.abs(q.lx-l.lx)<(q.w+l.w)/2&&Math.abs(q.ly-l.ly)<20);g++)l.ly+=s*21;if(l.ly>135&&l.ly<h-12)put.push(l)}
+ $('tags').innerHTML=put.map(l=>`<line x1="${l.x}" y1="${l.y}" x2="${l.lx}" y2="${l.ly-l.s*9}"/><circle cx="${l.x}" cy="${l.y}" r="2.5"/><text x="${l.lx}" y="${l.ly+5}" text-anchor="middle">${l.n}</text>`).join('')}
+
+/* ---------- แผงควบคุม ---------- */
+function show(){for(const g of FORM)for(const f of g.slice(1)){const k=f[0],e=$(k);if(e.type==='checkbox')e.checked=P[k];else{e.value=P[k];const o=$('o_'+k);if(o)o.textContent=fmt(P[k],(String(f[4]).split('.')[1]||'').length)+' '+f[5]}}
+ $('a').disabled=P.noz==='jet';$('go').textContent=on?'หยุดฉีดสาร':'เริ่มฉีดสาร';$('auto').textContent=auto?'หยุดเดินอัตโนมัติ':'เดินเข้า-ออกอัตโนมัติ';$('pause').textContent=pause?'เล่นต่อ':'หยุดภาพ';$('pause').setAttribute('aria-pressed',pause);
+ hyd();put('Q',fmt(H.Q*6e4,2),'L/min');put('v',fmt(H.v,1),'m/s');put('smd',fmt(H.smd*1e6,0),'µm');const c=PI*M*P.z;put('rpm',fmt(P.fv/c*60,1),'rpm');
+ $('kt').textContent=P.col==='v'?'ความเร็วละออง (m/s)':'ขนาดละออง (µm)';$('k0').textContent='0';$('k1').textContent=fmt(P.col==='v'?H.v:H.smd*2e6,0);
+ head.rotation.z=-P.tilt*PI/180;head.getObjectByName('o').scale.set(1,P.d/1.6,P.d/1.6)}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(P))}catch(e){}};
+$('form').addEventListener('input',e=>{const k=e.target.id;if(!(k in P))return;if(k==='s'){auto=false;pause=false}P[k]=e.target.type==='checkbox'?e.target.checked:e.target.type==='range'?+e.target.value:e.target.value;
+ if(k==='chem'&&P.chem!=='custom')[,P.rho,P.mu,P.sig]=CHEM[P.chem];if(k==='rho'||k==='mu'||k==='sig')P.chem='custom';
+ show();if(['z','T','W','cut'].includes(k))build();if(k==='W'||k==='T'){live.fill(0);siz.fill(0);count=0;if(view)look(view)}if(!['n','slow','col','tag','cut','z','fv','s1','s2','dw'].includes(k))clear();save()});
+$('go').onclick=()=>{on=!on;if(on){clear();pause=false}show()};
+const manual=()=>{if(auto){auto=false;P.s=Math.round(pos)}pause=false;show()};
+$('auto').onclick=()=>{auto=!auto;hold=0;if(auto){pause=false;clear()}else P.s=Math.round(pos);show()};
+for(const[id,d]of[['in',1],['outb',-1]]){const b=$(id),go=()=>{manual();jog=d},no=()=>{if(jog){jog=0;P.s=Math.round(pos);show();save()}};
+ b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);go()};b.onpointerup=b.onpointercancel=b.onblur=no;b.oncontextmenu=e=>e.preventDefault();
+ b.onkeydown=e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();go()}};b.onkeyup=no}
+$('pause').onclick=()=>{pause=!pause;show()};
+$('reset').onclick=()=>{Object.assign(P,DEF);on=true;auto=!calm;hold=0;dir=1;pause=false;live.fill(0);siz.fill(0);count=0;clear();build();show();look('all');save()};
+
+function size(){const w=gl.clientWidth,h=gl.clientHeight;if(!w||!h)return;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();pm.uniforms.h.value=h*ren.getPixelRatio()/(2*Math.tan(16*PI/180));if(view)look(view,true)}
+let tick=0,moving=0;
+function adv(dt){const lo=Math.min(P.s1,P.s2),hi=Math.max(P.s1,P.s2),want=jog?(jog>0?200:0):auto?(dir>0?hi:lo):P.s,dv=P.fv*dt;
+ const was=pos;pos+=Math.max(-dv,Math.min(dv,want-pos));moving=Math.sign(pos-was);
+ if(auto&&!jog&&Math.abs(pos-want)<.01){hold+=dt;if(hold>=P.dw){dir=-dir;hold=0}}
+ spraying=on&&-tip()[0]-P.T>=5;
+ const sd=dt/+P.slow;if(spraying){acc+=P.n*dt;while(acc>=1){acc--;spawn(Math.random()*Math.min(sd,.02))}}
+ const ns=Math.min(8,Math.ceil(sd/.0006));for(let i=0;i<ns;i++)step(sd/ns);
+ const E=ext();for(const f of fs)f[2]=(f[2]+P.ug*1e3*sd/(2*E))%1}
+function draw(dt){move.position.x=-pos;gear.rotation.z=-PI/2+PI/P.z+((XR+4+.5*PI*M-pos)-Xg)/Rg;
+ const E=ext(),l=P.ug*9;fs.forEach((f,i)=>{const x=-P.T-20-f[0]*(P.W-40),y=-E+f[2]*2*E,z=f[1]*E*.9;fp.set([x,y,z,x,Math.min(E,y+l),z],i*6)});fg.attributes.position.needsUpdate=true;
+ paint();if(tick++%12===0){if(heatDirty)heat();
+  put('pos',fmt(pos,0),'mm');put('rev',fmt(pos/(PI*M*P.z),2),'รอบ');const out=-tip()[0]-P.T;put('depth',fmt(out,0),'mm');put('reach',done>60?fmt(hits/done*100,0):'–','%');
+  const st=$('state'),bad=on&&!spraying,mv=moving>0?'ก้านกำลังเดินเข้า':moving<0?'ก้านกำลังเดินออก':'ก้านหยุดที่ '+fmt(pos,0)+' mm',t=(pause?'หยุดภาพ · ':'')+mv+(spraying?' · กำลังฉีด (ภาพช้า 1/'+P.slow+')'.replace('ภาพช้า 1/1)','เวลาจริง)'):bad?' · พักฉีด ปลายยังไม่พ้นผนัง':' · ปิดการฉีด');
+  if(auto||jog){$('s').value=pos;$('o_s').textContent=fmt(pos,0)+' mm'}
+  if(st.textContent!==t)st.textContent=t;st.className=bad&&!auto?'w':''}
+ if(goal){const k=1-Math.exp(-dt*7);for(const n of['th','ph','r'])V[n]+=(goal[n]-V[n])*k;V.t.lerp(goal.t,k);if(Math.abs(goal.r-V.r)<.5&&Math.abs(goal.th-V.th)<.002)goal=null}
+ if(view==='noz'&&!goal)V.t.x=tip()[0]-60;
+ cam.position.set(V.t.x+V.r*Math.cos(V.ph)*Math.sin(V.th),V.t.y+V.r*Math.sin(V.ph),V.t.z+V.r*Math.cos(V.ph)*Math.cos(V.th));cam.lookAt(V.t);cam.updateMatrixWorld();ren.render(sc,cam);tags()}
+theme();new MutationObserver(theme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});matchMedia('(prefers-color-scheme:dark)').addEventListener('change',theme);
+build();show();size();const ro=new ResizeObserver(size);ro.observe(gl);look('all',true);
+/* เปิดมาให้เห็นลำฉีดเต็มแล้ว */
+for(let i=0;i<200;i++)adv(1/60);
+let last=performance.now();window.sim={adv,draw,look,P,stop:false,get info(){return{auto,moving,on,s:P.s,hits,done,count,pos,spraying,H}}};
+function loop(t){const dt=Math.min(.05,(t-last)/1e3);last=t;if(!window.sim.stop){if(!pause)adv(dt);draw(dt)}requestAnimationFrame(loop)}requestAnimationFrame(loop);
+}}
+</script></body></html>
